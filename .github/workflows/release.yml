@@ -26,7 +26,7 @@ jobs:
         run: |
           shopt -s failglob
           for package in *.deb; do
-            sha256sum "$package" > "$package.sha256"
+            sha256sum "$package" | sudo tee "$package.sha256"
           done
 
       - name: Upload release assets
