@@ -1,0 +1,23 @@
+#!/bin/sh
+set -eu
+
+command="${0##*/} $*"
+printf '%s\n' "$command" >> "$TRACE"
+
+case "$command" in
+  "ip netns exec $NETNS_NAME true")
+    [ "${EXISTING_NS:-0}" = 1 ]
+    ;;
+  "ip link show dev $HOST_VETH")
+    [ "${EXISTING_LINK:-0}" = 1 ]
+    ;;
+  "nft -f -")
+    cat >> "$TRACE"
+    ;;
+esac
+
+if [ -n "${FAIL_AT:-}" ]; then
+  case "$command" in
+    "$FAIL_AT"*) exit 42 ;;
+  esac
+fi

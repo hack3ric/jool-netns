@@ -2,7 +2,7 @@ Source: jool-netns
 Section: net
 Priority: optional
 Maintainer: Eric Long <i@hack3r.moe>
-Build-Depends: debhelper-compat (= 13)
+Build-Depends: debhelper-compat (= 13), bats <!nocheck>
 Standards-Version: 4.7.0
 Rules-Requires-Root: no
 

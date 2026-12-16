@@ -11,9 +11,12 @@ SED ?= sed
 
 SCRIPTS = common.sh up.sh down.sh
 
-.PHONY: all install install-scripts install-service install-examples clean
+.PHONY: all test install install-scripts install-service install-examples clean
 
 all:
+
+test:
+	bats tests
 
 install: install-scripts install-service install-examples
 

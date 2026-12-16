@@ -108,7 +108,7 @@ route_ipv6_gateway() {
 }
 
 bool_is_true() {
-  case ${1:-} in
+  case $2 in
   1 | yes | YES | true | TRUE | on | ON)
     return 0
     ;;
@@ -116,52 +116,21 @@ bool_is_true() {
     return 1
     ;;
   *)
-    return 2
+    die "$1 must be a boolean"
     ;;
   esac
 }
 
 nat_rule_enabled() {
-  bool_is_true "${HOST_MASQUERADE:-0}"
-  result=$?
-
-  case $result in
-  0)
-    return 0
-    ;;
-  1)
-    return 1
-    ;;
-  *)
-    die "HOST_MASQUERADE must be a boolean"
-    ;;
-  esac
+  bool_is_true HOST_MASQUERADE "${HOST_MASQUERADE:-0}"
 }
 
 enable_host_forwarding() {
-  bool_is_true "${HOST_IPV4_FORWARD:-0}"
-  result=$?
-  case $result in
-  0)
+  if bool_is_true HOST_IPV4_FORWARD "${HOST_IPV4_FORWARD:-0}"; then
     sysctl -qw net.ipv4.ip_forward=1
-    ;;
-  1)
-    ;;
-  2)
-    die "HOST_IPV4_FORWARD must be a boolean"
-    ;;
-  esac
+  fi
 
-  bool_is_true "${HOST_IPV6_FORWARD:-0}"
-  result=$?
-  case $result in
-  0)
+  if bool_is_true HOST_IPV6_FORWARD "${HOST_IPV6_FORWARD:-0}"; then
     sysctl -qw net.ipv6.conf.all.forwarding=1
-    ;;
-  1)
-    ;;
-  2)
-    die "HOST_IPV6_FORWARD must be a boolean"
-    ;;
-  esac
+  fi
 }

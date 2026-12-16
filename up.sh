@@ -6,9 +6,8 @@ SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 . "$SCRIPT_DIR/common.sh"
 
 create_nat_rule() {
-  nft delete table ip "$NFT_TABLE" >/dev/null 2>&1 || true
   nft -f - <<EOF
-add table ip $NFT_TABLE
+create table ip $NFT_TABLE
 add chain ip $NFT_TABLE postrouting { type nat hook postrouting priority srcnat; policy accept; }
 add rule ip $NFT_TABLE postrouting iifname "$HOST_VETH" masquerade
 EOF
@@ -16,22 +15,28 @@ EOF
 
 create_host_routes() {
   if [ -n "${HOST_ROUTE4:-}" ]; then
-    ip route replace "$HOST_ROUTE4" via "$(route_ipv4_gateway)" dev "$HOST_VETH"
+    ip route add "$HOST_ROUTE4" via "$(route_ipv4_gateway)" dev "$HOST_VETH"
   fi
 
   if [ -n "${HOST_ROUTE6:-}" ]; then
-    ip -6 route replace "$HOST_ROUTE6" via "$(route_ipv6_gateway)" dev "$HOST_VETH"
+    ip -6 route add "$HOST_ROUTE6" via "$(route_ipv6_gateway)" dev "$HOST_VETH"
   fi
 }
 
-cleanup_needed=1
 cleanup_on_error() {
-  if [ "$cleanup_needed" -eq 1 ]; then
-    log "startup failed; cleaning up partial state"
-    "$SCRIPT_DIR/down.sh" "$INSTANCE" || true
+  trap - EXIT HUP INT TERM
+  log "startup failed; cleaning up partial state"
+  if [ "$nat_created" -eq 1 ]; then
+    nft delete table ip "$NFT_TABLE" || true
+  fi
+  # Removing the veth also removes its host routes. Jool lives in the namespace.
+  if [ "$veth_created" -eq 1 ]; then
+    ip link delete dev "$HOST_VETH" || true
+  fi
+  if [ "$netns_created" -eq 1 ]; then
+    ip netns delete "$NETNS_NAME" || true
   fi
 }
-trap cleanup_on_error EXIT HUP INT TERM
 
 INSTANCE=${1:-}
 [ -n "$INSTANCE" ] || usage
@@ -50,12 +55,10 @@ require_cmd ip
 require_cmd nft
 require_cmd modprobe
 require_cmd sysctl
-require_cmd umount
 require_cmd "$JOOL_BIN"
 
-cleanup_stale_netns_ref
-
-if netns_is_usable; then
+# A failed probe alone does not establish that a namespace reference is stale.
+if netns_is_usable || [ -e "$(netns_ref_path)" ]; then
   die "network namespace already exists: $NETNS_NAME"
 fi
 
@@ -65,8 +68,18 @@ fi
 
 enable_host_forwarding
 
+# A name can be taken between the checks above and the creation commands.
+# Only roll back resources that this invocation successfully created.
+netns_created=0
+veth_created=0
+nat_created=0
+trap cleanup_on_error EXIT
+trap 'exit 1' HUP INT TERM
+
 ip netns add "$NETNS_NAME"
+netns_created=1
 ip link add "$HOST_VETH" type veth peer name "$NS_VETH" netns "$NETNS_NAME"
+veth_created=1
 
 ip link set dev "$HOST_VETH" addrgenmode none
 ip link set dev "$HOST_VETH" up
@@ -88,8 +101,8 @@ ip netns exec "$NETNS_NAME" "$JOOL_BIN" file handle "$JOOL_CONFIG"
 
 if nat_rule_enabled; then
   create_nat_rule
+  nat_created=1
 fi
 create_host_routes
 
-cleanup_needed=0
 trap - EXIT HUP INT TERM
