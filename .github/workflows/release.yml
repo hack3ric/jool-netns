@@ -1,0 +1,38 @@
+name: Release .deb
+
+on:
+  release:
+    types:
+      - published
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Build Debian package
+        uses: jtdor/build-deb-action@v1
+        with:
+          buildpackage-opts: -b -us -uc
+
+      - name: Generate SHA-256 checksums
+        working-directory: debian/artifacts
+        run: |
+          shopt -s failglob
+          for package in *.deb; do
+            sha256sum "$package" > "$package.sha256"
+          done
+
+      - name: Upload release assets
+        uses: softprops/action-gh-release@v2
+        with:
+          fail_on_unmatched_files: true
+          files: |
+            debian/artifacts/*.deb
+            debian/artifacts/*.deb.sha256
